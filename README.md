@@ -13,7 +13,6 @@ In WordPress admin, go to **Settings -> Tableau Embed** to set global defaults f
 - mobile height
 - maximum width
 - default loading behavior
-- fallback link visibility
 
 After setting those once, your shortcode can be much shorter.
 
@@ -75,7 +74,7 @@ After setting those once, your shortcode can be much shorter.
   HTML-encoded or URL-encoded slashes are supported, for example
   `WORKBOOK_NAME&#47;DASHBOARD_NAME` and `WORKBOOK_NAME%2FDASHBOARD_NAME`.
 - `public_url`
-  Optional. Full Tableau Public URL for the iframe and optional extra link. Must use `https://public.tableau.com/views/`.
+  Optional. Use `https://public.tableau.com/views/` followed by the exact workbook and view in `name`. Matching URLs retain their query parameters and fragment. For a mismatch, the plugin generates the URL from `name`.
 - `max_width`
   Optional. Maximum frontend width in pixels. Useful when you want multiple embeds to appear the same width.
 - `height`
@@ -89,9 +88,6 @@ After setting those once, your shortcode can be much shorter.
   Default is `h2`.
 - `summary`
   Optional. Short text shown under the title.
-- `show_link`
-  Optional. Set to `true` to show an extra visible Tableau Public link below the embedded map or chart.
-  Default is `false`, because Tableau's own toolbar already includes a "View on Tableau Public" link.
 - `hide_title`
   Optional. Set to `true` to visually hide the title while keeping it available to screen readers.
   When the title is hidden, the fallback link uses generic visible text and keeps the chart title in an accessible label.
@@ -151,7 +147,7 @@ Use **`loading="eager"`** so the iframe is not deferred by the browser’s lazy-
 - Add `summary` for important charts when possible.
 - Prefer `loading="eager"` for prominent charts at the top of the page so visualization is not unnecessarily delayed.
 - Use `tablet_height`, `mobile_height`, and `max_width` to improve consistency across phones, tablets, and desktop.
-- Use `show_link="true"` only when you need an extra visible Tableau Public link outside the embedded toolbar.
+- Older `show_link` attributes are ignored. Visitors with JavaScript disabled still get a direct link.
 - Use a real Tableau Public embed link in `public_url` if you want an exact iframe and fallback URL.
 - For the most important visualizations, also provide a short text summary or data table on the page.
 

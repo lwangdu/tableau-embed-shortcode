@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Tableau Embed Shortcode
  * Description: Provides an accessible Tableau embed shortcode for reusable dashboard embeds.
- * Version: 1.0.7
+ * Version: 1.0.9
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Lobsang Wangdu
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'TABLEAU_EMBED_SHORTCODE_VERSION' ) ) {
-	define( 'TABLEAU_EMBED_SHORTCODE_VERSION', '1.0.7' );
+	define( 'TABLEAU_EMBED_SHORTCODE_VERSION', '1.0.9' );
 }
 
 /**
@@ -91,7 +91,9 @@ if ( ! function_exists( 'tableau_embed_shortcode_build_public_url' ) ) {
 	 */
 	function tableau_embed_shortcode_build_public_url( $name, $public_url ) {
 		$path_segments = array_map( 'rawurlencode', explode( '/', $name ) );
-		$generated_url = 'https://public.tableau.com/views/' . implode( '/', $path_segments ) . '?:showVizHome=no&:embed=true';
+		$view_path     = '/views/' . implode( '/', $path_segments );
+		$view_url      = 'https://public.tableau.com' . $view_path;
+		$generated_url = $view_url . '?:showVizHome=no&:embed=true';
 		$public_url    = esc_url_raw( $public_url, array( 'https' ) );
 
 		if ( '' === $public_url ) {
@@ -111,11 +113,19 @@ if ( ! function_exists( 'tableau_embed_shortcode_build_public_url' ) ) {
 			return $generated_url;
 		}
 
-		if ( 0 !== strpos( $public_path, '/views/' ) ) {
+		if ( $view_path !== $public_path || isset( $parsed_public_url['user'] ) || isset( $parsed_public_url['port'] ) ) {
 			return $generated_url;
 		}
 
-		return $public_url;
+		// Only carry presentation options and filters over to the approved view.
+		if ( isset( $parsed_public_url['query'] ) ) {
+			$view_url .= '?' . $parsed_public_url['query'];
+		}
+		if ( isset( $parsed_public_url['fragment'] ) ) {
+			$view_url .= '#' . $parsed_public_url['fragment'];
+		}
+
+		return $view_url;
 	}
 }
 
@@ -131,7 +141,6 @@ if ( ! function_exists( 'tableau_embed_shortcode_get_default_options' ) ) {
 			'height'        => '827',
 			'tablet_height' => '640',
 			'mobile_height' => '727',
-			'show_link'     => 'false',
 			'loading'       => 'lazy',
 		);
 
@@ -265,7 +274,6 @@ if ( ! function_exists( 'tableau_embed_shortcode_render' ) ) {
 				'mobile_height' => $default_options['mobile_height'],
 				'heading'       => 'h2',
 				'summary'       => '',
-				'show_link'     => $default_options['show_link'],
 				'hide_title'    => 'false',
 				'loading'       => $default_options['loading'],
 			),
@@ -301,7 +309,6 @@ if ( ! function_exists( 'tableau_embed_shortcode_render' ) ) {
 		$tablet_height  = max( 200, absint( $atts['tablet_height'] ) );
 		$mobile_height  = max( 200, absint( $atts['mobile_height'] ) );
 		$max_width      = absint( $atts['max_width'] );
-		$show_link      = filter_var( $atts['show_link'], FILTER_VALIDATE_BOOLEAN );
 		$hide_title     = filter_var( $atts['hide_title'], FILTER_VALIDATE_BOOLEAN );
 		$loading_attr   = strtolower( sanitize_text_field( $atts['loading'] ) );
 		$iframe_loading = ( 'eager' === $loading_attr ) ? 'eager' : 'lazy';
@@ -309,31 +316,15 @@ if ( ! function_exists( 'tableau_embed_shortcode_render' ) ) {
 		$slug           = '' !== $slug ? $slug : 'tableau-chart-' . $instance;
 		$title_id       = 'tableau-title-' . $slug . '-' . $instance;
 		$summary_id     = 'tableau-summary-' . $slug . '-' . $instance;
-		$fallback_id    = 'tableau-fallback-' . $slug . '-' . $instance;
 		$viz_id         = 'tableau-viz-' . $slug . '-' . $instance;
-		$describedby    = array();
 
-		if ( '' !== $summary ) {
-			$describedby[] = $summary_id;
-		}
-
-		if ( $show_link ) {
-			$describedby[] = $fallback_id;
-		}
-
-		$describedby_attr = implode( ' ', $describedby );
+		$describedby_attr = '' !== $summary ? $summary_id : '';
 		$public_url       = tableau_embed_shortcode_build_public_url( $name, $atts['public_url'] );
 		$iframe_title     = sprintf(
 			/* translators: %s: Tableau visualization title. */
 			__( '%s interactive Tableau visualization', 'tableau-embed-shortcode' ),
 			$title
 		);
-		$fallback_label = sprintf(
-			/* translators: %s: Tableau visualization title. */
-			__( 'Open %s on Tableau Public (opens in a new window)', 'tableau-embed-shortcode' ),
-			$title
-		);
-		$fallback_text  = $hide_title ? __( 'Open this chart on Tableau Public', 'tableau-embed-shortcode' ) : $fallback_label;
 		$noscript_label = sprintf(
 			/* translators: %s: Tableau visualization title. */
 			__( 'View %s on Tableau Public (opens in a new window)', 'tableau-embed-shortcode' ),
@@ -463,14 +454,6 @@ if ( ! function_exists( 'tableau_embed_shortcode_render' ) ) {
 					<?php endif; ?>
 				></iframe>
 			</div>
-
-			<?php if ( $show_link ) : ?>
-				<p id="<?php echo esc_attr( $fallback_id ); ?>">
-					<a href="<?php echo esc_url( $public_url ); ?>" target="_blank" rel="noopener noreferrer" aria-label="<?php echo esc_attr( $fallback_label ); ?>">
-						<?php echo esc_html( $fallback_text ); ?>
-					</a>
-				</p>
-			<?php endif; ?>
 		</section>
 		<?php
 
@@ -524,7 +507,6 @@ if ( ! function_exists( 'tableau_embed_shortcode_sanitize_defaults_option' ) ) {
 		$defaults['height']        = (string) max( 200, absint( $input['height'] ?? $defaults['height'] ) );
 		$defaults['tablet_height'] = (string) max( 200, absint( $input['tablet_height'] ?? $defaults['tablet_height'] ) );
 		$defaults['mobile_height'] = (string) max( 200, absint( $input['mobile_height'] ?? $defaults['mobile_height'] ) );
-		$defaults['show_link']     = filter_var( $input['show_link'] ?? $defaults['show_link'], FILTER_VALIDATE_BOOLEAN ) ? 'true' : 'false';
 		$defaults['loading']       = 'eager' === strtolower( sanitize_text_field( $input['loading'] ?? $defaults['loading'] ) ) ? 'eager' : 'lazy';
 
 		return $defaults;
@@ -539,7 +521,7 @@ if ( ! function_exists( 'tableau_embed_shortcode_register_settings' ) ) {
 	 */
 	function tableau_embed_shortcode_register_settings() {
 		register_setting(
-			'tableau_embed_shortcode',
+			'tableau_embed_shortcode_views',
 			'tableau_embed_shortcode_allowed_names',
 			array(
 				'type'              => 'string',
@@ -549,7 +531,7 @@ if ( ! function_exists( 'tableau_embed_shortcode_register_settings' ) ) {
 		);
 
 		register_setting(
-			'tableau_embed_shortcode',
+			'tableau_embed_shortcode_display',
 			'tableau_embed_shortcode_defaults',
 			array(
 				'type'              => 'array',
@@ -622,7 +604,7 @@ if ( ! function_exists( 'tableau_embed_shortcode_examples_page' ) ) {
 			<h2><?php esc_html_e( 'Allowed Tableau Views (Hardening)', 'tableau-embed-shortcode' ); ?></h2>
 			<p><?php esc_html_e( 'Optional: list one allowed name per line (WORKBOOK_NAME/DASHBOARD_NAME). When set, any shortcode name not in this list is blocked.', 'tableau-embed-shortcode' ); ?></p>
 			<form action="options.php" method="post">
-				<?php settings_fields( 'tableau_embed_shortcode' ); ?>
+				<?php settings_fields( 'tableau_embed_shortcode_views' ); ?>
 				<?php
 				$allowed_names_value = get_option( 'tableau_embed_shortcode_allowed_names', '' );
 				?>
@@ -640,7 +622,7 @@ if ( ! function_exists( 'tableau_embed_shortcode_examples_page' ) ) {
 			<h2><?php esc_html_e( 'Global Defaults', 'tableau-embed-shortcode' ); ?></h2>
 			<p><?php esc_html_e( 'Set the common display values you want the shortcode to use automatically when attributes are omitted.', 'tableau-embed-shortcode' ); ?></p>
 			<form action="options.php" method="post">
-				<?php settings_fields( 'tableau_embed_shortcode' ); ?>
+				<?php settings_fields( 'tableau_embed_shortcode_display' ); ?>
 				<table class="form-table" role="presentation">
 					<tr>
 						<th scope="row"><label for="tableau_embed_shortcode_defaults_height"><?php esc_html_e( 'Desktop height', 'tableau-embed-shortcode' ); ?></label></th>
@@ -667,10 +649,6 @@ if ( ! function_exists( 'tableau_embed_shortcode_examples_page' ) ) {
 							</select>
 						</td>
 						</tr>
-						<tr>
-							<th scope="row"><?php esc_html_e( 'Show extra Tableau Public link by default', 'tableau-embed-shortcode' ); ?></th>
-							<td><label><input type="checkbox" name="tableau_embed_shortcode_defaults[show_link]" value="1" <?php checked( $default_options['show_link'], 'true' ); ?> /> <?php esc_html_e( 'Show an extra visible Tableau Public link below the embed unless a shortcode overrides it.', 'tableau-embed-shortcode' ); ?></label></td>
-						</tr>
 				</table>
 				<?php submit_button( __( 'Save Global Defaults', 'tableau-embed-shortcode' ) ); ?>
 			</form>
@@ -684,14 +662,13 @@ if ( ! function_exists( 'tableau_embed_shortcode_examples_page' ) ) {
 			<ul class="tableau-embed-shortcode-attributes">
 				<li><code>title</code> <?php esc_html_e( 'Required. Visible chart title and accessible label.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>name</code> <?php esc_html_e( 'Required. Tableau workbook/dashboard name in the format WORKBOOK_NAME/DASHBOARD_NAME.', 'tableau-embed-shortcode' ); ?></li>
-				<li><code>public_url</code> <?php esc_html_e( 'Optional. Exact Tableau Public iframe and fallback URL.', 'tableau-embed-shortcode' ); ?></li>
+				<li><code>public_url</code> <?php esc_html_e( 'Optional. The Tableau Public URL must match the workbook and view in name.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>max_width</code> <?php esc_html_e( 'Optional. Maximum frontend width in pixels. Useful when you want multiple embeds to appear the same width.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>height</code> <?php esc_html_e( 'Optional. Desktop height in pixels. Default: 827.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>tablet_height</code> <?php esc_html_e( 'Optional. Tablet height in pixels for medium screens. Default: 640.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>mobile_height</code> <?php esc_html_e( 'Optional. Mobile height in pixels. Default: 727.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>heading</code> <?php esc_html_e( 'Optional. Allowed values: h2, h3, h4. Default: h2.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>summary</code> <?php esc_html_e( 'Optional. Short explanatory text shown under the title.', 'tableau-embed-shortcode' ); ?></li>
-				<li><code>show_link</code> <?php esc_html_e( 'Optional. Use true to show an extra visible Tableau Public link below the embed. Default: false.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>hide_title</code> <?php esc_html_e( 'Optional. Use true to hide the title visually while keeping it available to screen readers.', 'tableau-embed-shortcode' ); ?></li>
 				<li><code>loading</code> <?php esc_html_e( 'Optional. Iframe lazy loading: lazy (default) or eager for hero or above-the-fold charts.', 'tableau-embed-shortcode' ); ?></li>
 			</ul>
